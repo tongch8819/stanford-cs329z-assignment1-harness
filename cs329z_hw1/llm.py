@@ -89,6 +89,32 @@ PRICES = {
 VALID_ROLES = ("system", "user", "assistant")
 
 
+def _base_url() -> str:
+    """Return the OpenAI-compatible endpoint to use for LM calls."""
+    return os.environ.get("CS329Z_OPENAI_BASE_URL") or os.environ.get("OPENAI_BASE_URL") or OPENROUTER_URL
+
+
+def _using_openrouter() -> bool:
+    return _base_url().rstrip("/") == OPENROUTER_URL.rstrip("/")
+
+
+def _api_key() -> str:
+    if _using_openrouter():
+        key = os.environ.get("OPENROUTER_API_KEY")
+        if not key:
+            raise RuntimeError(
+                "OPENROUTER_API_KEY is not set. Copy .env.example to .env and add your key."
+            )
+        return key
+    key = os.environ.get("CS329Z_OPENAI_API_KEY") or os.environ.get("OPENAI_API_KEY") or os.environ.get("API_KEY")
+    if not key:
+        raise RuntimeError(
+            "No API key found for the configured OpenAI-compatible endpoint. "
+            "Set OPENAI_API_KEY (or CS329Z_OPENAI_API_KEY) in .env."
+        )
+    return key
+
+
 class BudgetExceeded(RuntimeError):
     """Raised instead of calling the provider once the spend cap is reached."""
 
@@ -135,6 +161,8 @@ def resolve_model(role_or_model: str | None = None) -> str:
 
 
 def _price(model: str) -> tuple[float, float, float]:
+    if not _using_openrouter():
+        return (0.0, 0.0, 0.0)
     model = model.rsplit("/", 1)[-1]  # "openai/gpt-6-luna" -> "gpt-6-luna"
     best = None
     for prefix, price in PRICES.items():
@@ -352,31 +380,27 @@ class LM:
     def _complete(self, messages: list[Message]) -> tuple[str, dict]:
         if self._client is None:
             from openai import OpenAI
-
-            key = os.environ.get("OPENROUTER_API_KEY")
-            if not key:
-                raise RuntimeError(
-                    "OPENROUTER_API_KEY is not set. Copy .env.example to .env and add your key."
-                )
+            base_url = _base_url()
             self._client = OpenAI(
-                base_url=OPENROUTER_URL,
-                api_key=key,
+                base_url=base_url,
+                api_key=_api_key(),
                 max_retries=6,
                 timeout=120,
-                default_headers={"X-Title": "CS329Z HW1"},
+                default_headers={"X-Title": "CS329Z HW1"} if _using_openrouter() else None,
             )
         kwargs: dict = {
             "model": self.model,
             "messages": messages,
             "max_tokens": self.max_tokens,
+        }
+        if _using_openrouter():
             # OpenRouter extensions: the reasoning effort, and the request
             # that the response carry the cost of the call.
-            "extra_body": {"usage": {"include": True}},
-        }
+            kwargs["extra_body"] = {"usage": {"include": True}}
         if self.model not in _NO_TEMPERATURE:
             kwargs["temperature"] = self.temperature
         effort = os.environ.get("CS329Z_REASONING_EFFORT", DEFAULT_REASONING_EFFORT)
-        if effort and self.model not in _NO_EFFORT:
+        if _using_openrouter() and effort and self.model not in _NO_EFFORT:
             kwargs["extra_body"]["reasoning"] = {"effort": effort}
         try:
             response = self._client.chat.completions.create(**kwargs)
@@ -386,7 +410,7 @@ class LM:
                 _NO_TEMPERATURE.add(self.model)
                 kwargs.pop("temperature")
                 response = self._client.chat.completions.create(**kwargs)
-            elif "reasoning" in text and "reasoning" in kwargs["extra_body"]:
+            elif "extra_body" in kwargs and "reasoning" in text and "reasoning" in kwargs["extra_body"]:
                 _NO_EFFORT.add(self.model)
                 kwargs["extra_body"].pop("reasoning")
                 response = self._client.chat.completions.create(**kwargs)
