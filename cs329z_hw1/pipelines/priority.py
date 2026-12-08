@@ -46,7 +46,10 @@ def classify_priority(email: Email, lm: LMCallable) -> dict:
     prompt = (
         "You classify one email for its recipient.\n"
         "Choose exactly one label: urgent, normal, or ignore.\n"
-        "urgent = needs prompt action or attention.\n"
+        "urgent = only if BOTH are true:\n"
+        "1. the email asks this recipient to take an action or decide something soon, or reports a live issue that this recipient is responsible for\n"
+        "2. the action is needed today, by the next working day, or by a stated deadline within two working days\n\n"
+        "If either condition is missing, do not choose urgent.\n\n"
         "normal = useful but not time-sensitive.\n"
         "ignore = spam, marketing, newsletters, news alerts, filings, routine reports, or not worth attention.\n\n"
         "Use ignore for automated bulk mail even when it mentions important-sounding topics.\n"

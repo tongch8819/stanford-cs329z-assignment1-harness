@@ -89,6 +89,24 @@ PRICES = {
 VALID_ROLES = ("system", "user", "assistant")
 
 
+def _resolve_env_path() -> Path:
+    """Resolve the env file to load for local development.
+
+    Precedence matches the local model repo:
+    1. ENV_FILE=/path/to/file.env
+    2. PROFILE=name -> configs/name.env
+    3. default .env at the repository root
+    """
+    env_file = os.environ.get("ENV_FILE", "").strip()
+    profile = os.environ.get("PROFILE", "").strip()
+    if env_file:
+        candidate = Path(env_file)
+        return candidate if candidate.is_absolute() else REPO_ROOT / candidate
+    if profile:
+        return REPO_ROOT / "configs" / f"{profile}.env"
+    return REPO_ROOT / ".env"
+
+
 def _base_url() -> str:
     """Return the OpenAI-compatible endpoint to use for LM calls."""
     return os.environ.get("CS329Z_OPENAI_BASE_URL") or os.environ.get("OPENAI_BASE_URL") or OPENROUTER_URL
@@ -191,7 +209,7 @@ def _load_env() -> None:
         from dotenv import load_dotenv
     except ImportError:  # pragma: no cover
         return
-    load_dotenv(REPO_ROOT / ".env")
+    load_dotenv(_resolve_env_path())
 
 
 _ledger_lock = threading.Lock()

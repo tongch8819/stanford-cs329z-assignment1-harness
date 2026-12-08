@@ -31,6 +31,11 @@ where things are.
    Open `.env` and fill in `OPENROUTER_API_KEY`. The file is gitignored. Do not
    commit it.
 
+   If you want to use the local OpenAI-compatible model server from
+   `stanford-agent-local-api`, you can also switch configs at runtime with
+   `PROFILE=<name>` or `ENV_FILE=/path/to/file.env`; see "Configuration
+   profiles" below.
+
 
 3. Unpack the email archive. It ships in the repository as
    `data/emails.jsonl.gz` (19 MB). This command verifies its checksum and
@@ -48,6 +53,34 @@ where things are.
 
 Run every command from the repository root with `uv run`. The first
 `uv run` creates the environment in `.venv/`.
+
+## Configuration profiles
+
+This repository now understands the same three config sources as
+`stanford-agent-local-api`, in this order:
+
+1. `ENV_FILE=/absolute/or/relative/path.env`
+2. `PROFILE=<name>`, which resolves to `configs/<name>.env`
+3. the default `.env`
+
+The LM wrapper reads that config when Python starts, so you can switch
+models without rewriting `.env`.
+
+Useful built-in profiles:
+
+- `qwen7b`: local server on `http://127.0.0.1:8000/v1`
+- `qwen32b`: local server on `http://127.0.0.1:8001/v1`
+- `qwen32b-2gpu`: local server on `http://127.0.0.1:8002/v1`
+- `openrouter`: template for switching back to OpenRouter-style settings
+
+Examples:
+
+```sh
+bash scripts/show_llm_config.sh
+PROFILE=qwen32b bash scripts/show_llm_config.sh
+PROFILE=qwen32b python3 -m uv run pytest tests/test_priority.py -m live -s
+PROFILE=qwen32b-2gpu python3 -m uv run pytest tests/test_priority.py -m live -s
+```
 
 ## Tests
 
